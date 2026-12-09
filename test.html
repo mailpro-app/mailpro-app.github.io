@@ -1,4 +1,13 @@
-<!doctype html><meta charset="utf-8"><title>test</title><body style="font:16px system-ui;padding:20px">test…<script>
-var u='https://api.guerrillamail.com/ajax.php?f=get_email_address&ip=127.0.0.1&agent=instantmail&lang=fr&_='+Date.now();
-fetch(u,{headers:{'Accept':'application/json'}}).then(function(r){return r.text().then(function(t){document.body.textContent='HTTP '+r.status+' | '+t.slice(0,300);});}).catch(function(e){document.body.textContent='ERR '+e.name+': '+e.message;});
+<!doctype html><meta charset="utf-8"><title>test2</title><body style="font:15px monospace;padding:16px;white-space:pre-wrap">start
+<script>
+var API='https://api.guerrillamail.com/ajax.php';
+function call(p){var q=Object.keys(p).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(p[k]);}).join('&');
+return fetch(API+'?'+q+'&_='+Date.now(),{headers:{'Accept':'application/json'}}).then(function(r){if(!r.ok){throw new Error('HTTP '+r.status);}return r.json();});}
+var log=function(s){document.body.textContent+='\n'+s;};
+call({f:'get_email_address',ip:'127.0.0.1',agent:'instantmail',lang:'fr',site:'instantmail'})
+.then(function(d){log('1 OK '+d.email_addr+' sid='+d.sid_token);
+ return call({f:'set_email_user',email_user:'brume1234',sid_token:d.sid_token,lang:'fr',site:'instantmail'}).then(function(r){log('2 OK '+JSON.stringify(r).slice(0,200));
+ return call({f:'get_email_list',offset:0,sid_token:d.sid_token,lang:'fr',site:'instantmail'}).then(function(l){log('3 OK '+JSON.stringify(l).slice(0,200));});});
+})
+.catch(function(e){log('ERR '+e.name+': '+e.message);});
 </script>
