@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><title>test</title><body style="font:16px system-ui;padding:20px">test…<script>
+var u='https://api.guerrillamail.com/ajax.php?f=get_email_address&ip=127.0.0.1&agent=instantmail&lang=fr&_='+Date.now();
+fetch(u,{headers:{'Accept':'application/json'}}).then(function(r){return r.text().then(function(t){document.body.textContent='HTTP '+r.status+' | '+t.slice(0,300);});}).catch(function(e){document.body.textContent='ERR '+e.name+': '+e.message;});
+</script>
