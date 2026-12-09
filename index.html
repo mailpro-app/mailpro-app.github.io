@@ -81,6 +81,13 @@ main{max-width:640px;margin:0 auto;padding:18px 16px}
 .acc.active .dot{background:var(--green)}
 .warn{background:#FFF4E5;border:1px solid #FFD8A8;color:#8A5300;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:14px;display:none}
 html[data-theme="dark"] .warn{background:#2A1F0E;border-color:#5A431A;color:#F0C27B}
+.code-chip{display:inline-flex;align-items:center;gap:6px;background:var(--green-soft);color:var(--green-dark);border:1px solid var(--green);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800;margin-top:7px;cursor:pointer;white-space:nowrap}
+html[data-theme="dark"] .code-chip{color:#7EE2B8}
+.code-bar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid var(--line);background:var(--green-soft)}
+.code-bar[hidden]{display:none}
+.code-label{font-size:11px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+.code-bar b{font-size:21px;letter-spacing:2px;flex:1;word-break:break-all}
+.code-bar .btn{width:auto;margin:0;padding:10px 16px;font-size:14px}
 </style>
 </head>
 <body>
@@ -90,6 +97,7 @@ html[data-theme="dark"] .warn{background:#2A1F0E;border-color:#5A431A;color:#F0C
     Instant Mail
   </div>
   <div class="top-actions">
+    <button class="icon-btn" id="notifyBtn" title="Activer les notifications">🔕</button>
     <button class="icon-btn" id="themeBtn" title="Mode sombre">🌙</button>
   </div>
 </header>
@@ -127,6 +135,11 @@ html[data-theme="dark"] .warn{background:#2A1F0E;border-color:#5A431A;color:#F0C
       <button class="refresh" id="closeBtn">✕</button>
     </div>
     <div class="sheet-body"><iframe id="mFrame" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe></div>
+    <div class="code-bar" id="codeBar" hidden>
+      <span class="code-label">Code détecté</span>
+      <b id="codeValue"></b>
+      <button class="btn btn-primary" id="copyCodeBtn">Copier le code</button>
+    </div>
     <div class="sheet-foot">
       <button class="btn btn-outline" id="deleteBtn">Supprimer</button>
       <button class="btn btn-primary" id="okBtn">Fermer</button>
@@ -140,6 +153,6 @@ html[data-theme="dark"] .warn{background:#2A1F0E;border-color:#5A431A;color:#F0C
 </div>
 
 <div class="toast" id="toast"></div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
