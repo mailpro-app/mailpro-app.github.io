@@ -95,6 +95,7 @@
         '<div class="msg-from"><span>' + esc(m.mail_from) + '</span><span>' + hh + '</span></div>' +
         '<div class="msg-subject">' + esc(m.mail_subject || '(sans objet)') + '</div>' +
         '<div class="msg-intro">' + esc(m.mail_excerpt || '') + '</div>' +
+        (function () { var c = extractCode((m.mail_subject || '') + ' ' + (m.mail_excerpt || '')); return c ? '<span class="code-chip" data-code="' + esc(c) + '">Code ' + esc(c) + ' \u00b7 Copier</span>' : ''; })() +
         '</div></div>';
     });
     box.innerHTML = html;
@@ -102,8 +103,82 @@
     Array.prototype.forEach.call(box.querySelectorAll('.msg'), function (el) {
       el.addEventListener('click', function () { openMessage(el.getAttribute('data-id')); });
     });
+    Array.prototype.forEach.call(box.querySelectorAll('.code-chip'), function (el) {
+      el.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        copyText(el.getAttribute('data-code'));
+      });
+    });
   }
 
+  function copyText(text) {
+    var done = function () { toast('Copi\u00e9 : ' + text); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+    } else fallbackCopy(text, done);
+  }
+  function extractCode(t) {
+    var s = String(t || '');
+    var m = s.match(/(?:code|otp|pin|mot de passe|\u00e9tape|verification|v\u00e9rification)[^0-9A-Za-z]{0,25}([0-9]{4,8}|[A-Z0-9]{5,8})/i);
+    if (m) return m[1];
+    m = s.match(/(?:^|[^0-9])([0-9]{4,8})(?:[^0-9]|$)/);
+    if (m) return m[1];
+    m = s.match(/(?:^|[^A-Z0-9])([A-Z0-9]{5,8})(?:[^A-Z0-9]|$)/);
+    if (m && /[0-9]/.test(m[1]) && /[A-Z]/.test(m[1])) return m[1];
+    return '';
+  }
+  function beep() {
+    try {
+      var C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      var ac = beep._ac || (beep._ac = new C());
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = 880; g.gain.value = 0.06;
+      o.connect(g); g.connect(ac.destination); o.start();
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.25);
+      o.stop(ac.currentTime + 0.26);
+    } catch (e) {}
+  }
+  function notifyMessage(m) {
+    var code = extractCode((m.mail_subject || '') + ' ' + (m.mail_excerpt || ''));
+    var title = code ? 'Code re\u00e7u : ' + code : 'Nouveau message';
+    var body = (m.mail_from || '') + ' \u2014 ' + (m.mail_subject || '(sans objet)');
+    toast(title);
+    beep();
+    try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) {}
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    var opts = { body: body, icon: 'icon.svg', tag: 'im-' + m.mail_id, renotify: true };
+    if (beep._reg && beep._reg.showNotification) {
+      try { beep._reg.showNotification(title, opts); return; } catch (e) {}
+    }
+    try { new Notification(title, opts); } catch (e) {}
+  }
+  function handleNew(acc, list) {
+    var seen = acc.seen || (acc.seen = {});
+    var first = acc.seenInit !== true;
+    var fresh = [];
+    list.forEach(function (m) {
+      var id = String(m.mail_id);
+      if (!seen[id]) { seen[id] = 1; if (!first) fresh.push(m); }
+    });
+    acc.seenInit = true;
+    if (Object.keys(seen).length > 200) { var keep = {}; list.forEach(function (m) { keep[String(m.mail_id)] = 1; }); acc.seen = keep; }
+    save();
+    for (var i = fresh.length - 1; i >= 0; i--) notifyMessage(fresh[i]);
+  }
+  function updateNotifyBtn() {
+    if (!els.notifyBtn) return;
+    var on = ('Notification' in window) && Notification.permission === 'granted';
+    els.notifyBtn.textContent = on ? '\ud83d\udd14' : '\ud83d\udd15';
+    els.notifyBtn.title = on ? 'Notifications activ\u00e9es' : 'Activer les notifications';
+  }
+  function enableNotifications() {
+    if (!('Notification' in window)) { toast('Notifications non prises en charge ici'); return; }
+    if (Notification.permission === 'granted') { toast('Notifications d\u00e9j\u00e0 activ\u00e9es'); updateNotifyBtn(); return; }
+    Notification.requestPermission().then(function (p) {
+      updateNotifyBtn();
+      toast(p === 'granted' ? 'Notifications activ\u00e9es' : 'Notifications bloqu\u00e9es dans le navigateur');
+    });
+  }
   function localPart(a) { return String(a || '').split('@')[0]; }
 
   function fetchList(acc) {
@@ -131,6 +206,7 @@
       .then(function (d) {
         state.messages = (d && d.list) || [];
         renderMessages();
+        handleNew(acc, state.messages);
         warn('');
         var frozen = document.querySelector('.addr-frozen');
         if (frozen) frozen.style.display = 'none';
@@ -150,6 +226,12 @@
         els.mSubject.textContent = m.mail_subject || '(sans objet)';
         els.mFrom.textContent = m.mail_from || '';
         var body = m.mail_body || '';
+        var code = extractCode((m.mail_subject || '') + ' ' + String(body).replace(/<[^>]+>/g, ' '));
+        state.currentCode = code;
+        if (els.codeBar) {
+          if (code && els.codeValue) { els.codeValue.textContent = code; els.codeBar.hidden = false; }
+          else els.codeBar.hidden = true;
+        }
         els.mFrame.srcdoc = '<!doctype html><meta charset="utf-8"><style>body{font-family:system-ui,Arial,sans-serif;padding:16px;color:#14202B;font-size:15px;line-height:1.5}img{max-width:100%}a{color:#00A86B}</style>' + body;
         els.modal.classList.remove('hidden');
       })
@@ -228,6 +310,14 @@
     els.mFrame = $('mFrame'); els.mSubject = $('mSubject'); els.mFrom = $('mFrom');
     els.overlay = $('overlay'); els.accList = $('accList'); els.newBtn = $('newBtn');
     els.themeBtn = $('themeBtn');
+    els.notifyBtn = $('notifyBtn');
+    els.codeBar = $('codeBar'); els.codeValue = $('codeValue'); els.copyCodeBtn = $('copyCodeBtn');
+    updateNotifyBtn();
+    if (els.notifyBtn) els.notifyBtn.addEventListener('click', enableNotifications);
+    if (els.copyCodeBtn) els.copyCodeBtn.addEventListener('click', function () { if (state.currentCode) copyText(state.currentCode); });
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.register('sw.js').then(function (r) { beep._reg = r; }).catch(function () {});
+    }
 
     var theme = localStorage.getItem('instantmail.theme') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     applyTheme(theme);
