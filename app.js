@@ -104,10 +104,30 @@
     });
   }
 
+  function localPart(a) { return String(a || '').split('@')[0]; }
+
+  function fetchList(acc) {
+    return call({ f: 'get_email_list', offset: 0, sid_token: acc.sid, lang: 'fr' })
+      .then(function (d) {
+        if (d && d.sid_token) acc.sid = d.sid_token;
+        var want = localPart(acc.address).toLowerCase();
+        var got = localPart(d && d.email).toLowerCase();
+        if (got && want && got !== want) {
+          return call({ f: 'set_email_user', email_user: localPart(acc.address), sid_token: acc.sid, lang: 'fr' })
+            .then(function (r) {
+              if (r && r.sid_token) acc.sid = r.sid_token;
+              save();
+              return call({ f: 'get_email_list', offset: 0, sid_token: acc.sid, lang: 'fr' });
+            });
+        }
+        return d;
+      });
+  }
+
   function refreshMessages(silent) {
     var acc = current();
     if (!acc) return;
-    call({ f: 'get_email_list', offset: 0, sid_token: acc.sid, lang: 'fr' })
+    fetchList(acc)
       .then(function (d) {
         state.messages = (d && d.list) || [];
         renderMessages();
