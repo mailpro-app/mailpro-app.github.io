@@ -1,14 +1,15 @@
 (function () {
   'use strict';
 
-  var API = 'https://api.mail.tm';
-  var REFRESH_MS = 8000;
-  var KEY = 'instantmail.v1';
+  var API = 'https://api.guerrillamail.com/ajax.php';
+  var REFRESH_MS = 7000;
+  var KEY = 'instantmail.v2';
 
-  var state = { accounts: [], currentId: null, messages: [], openId: null, timer: null };
+  var state = { accounts: [], currentId: null, messages: [], openId: null, openMail: null, timer: null };
   var els = {};
 
   function $(id) { return document.getElementById(id); }
+
   function load() {
     try {
       var raw = localStorage.getItem(KEY);
@@ -32,62 +33,42 @@
     if (!text) { els.warn.style.display = 'none'; return; }
     els.warn.textContent = text; els.warn.style.display = 'block';
   }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+
+  function qs(params) {
+    var out = [];
+    Object.keys(params).forEach(function (k) {
+      out.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+    });
+    return out.join('&');
+  }
+  function call(params) {
+    var url = API + '?' + qs(params) + '&_=' + Date.now();
+    return fetch(url, { headers: { 'Accept': 'application/json' } }).then(function (r) {
+      if (!r.ok) { var e = new Error('Erreur ' + r.status); e.status = r.status; throw e; }
+      return r.json();
+    });
+  }
+
   function randomLocal() {
-    var a = ['brume','lumiere','sable','riviere','nuage','jardin','etoile','colline','papier','voyage','maison','soleil','cristal','plume','orage','vallee'];
+    var a = ['brume','lumiere','sable','riviere','nuage','jardin','etoile','colline','papier','voyage','maison','soleil','cristal','plume','orage','vallee','horizon','matin'];
     var w = a[Math.floor(Math.random() * a.length)];
     var n = Math.floor(1000 + Math.random() * 9000);
     return w + n;
   }
-  function randPass() {
-    var s = '';
-    var c = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    for (var i = 0; i < 20; i++) s += c[Math.floor(Math.random() * c.length)];
-    return s;
-  }
-  function request(path, opts, token) {
-    opts = opts || {};
-    opts.headers = Object.assign({ 'Accept': 'application/json' }, opts.headers || {});
-    if (opts.body) opts.headers['Content-Type'] = 'application/json';
-    if (token) opts.headers['Authorization'] = 'Bearer ' + token;
-    return fetch(API + path, opts).then(function (r) {
-      return r.text().then(function (t) {
-        var data = null;
-        try { data = t ? JSON.parse(t) : null; } catch (e) {}
-        if (!r.ok) {
-          var msg = (data && (data['hydra:description'] || data.message || data.detail)) || ('Erreur ' + r.status);
-          var err = new Error(msg); err.status = r.status; err.data = data; throw err;
-        }
-        return data;
-      });
-    });
-  }
 
-  function fetchDomain() {
-    return request('/domains').then(function (d) {
-      var list = (d && d['hydra:member']) || [];
-      for (var i = 0; i < list.length; i++) if (list[i].isActive) return list[i].domain;
-      throw new Error('Aucun domaine disponible');
-    });
-  }
-  function login(acc) {
-    return request('/token', { method: 'POST', body: JSON.stringify({ address: acc.address, password: acc.password }) })
-      .then(function (d) { acc.token = d.token; acc.id = d.id || acc.id; return acc; });
-  }
-  function createAccount() {
-    return fetchDomain().then(function (domain) {
-      var acc = { address: randomLocal() + '@' + domain, password: randPass(), createdAt: Date.now(), token: null, id: null };
-      return request('/accounts', { method: 'POST', body: JSON.stringify({ address: acc.address, password: acc.password }) })
-        .then(function (d) {
-          acc.id = d.id; acc.address = d.address;
-          return login(acc).then(function () { return acc; });
-        });
-    });
-  }
-  function ensureToken() {
-    var acc = current();
-    if (!acc) return Promise.reject(new Error('Aucune adresse'));
-    if (acc.token) return Promise.resolve(acc);
-    return login(acc);
+  function createAddress() {
+    return call({ f: 'get_email_address', ip: '127.0.0.1', agent: 'instantmail', lang: 'fr', site: 'instantmail' })
+      .then(function (d) {
+        var acc = { id: 'a' + Date.now(), sid: d.sid_token, address: d.email_addr, createdAt: Date.now(), token: d.sid_token };
+        var local = randomLocal();
+        return call({ f: 'set_email_user', email_user: local, sid_token: d.sid_token, lang: 'fr', site: 'instantmail' })
+          .then(function (r2) {
+            if (r2 && r2.email_addr) acc.address = r2.email_addr;
+            return acc;
+          })
+          .catch(function () { return acc; });
+      });
   }
 
   function setAddressView() {
@@ -97,23 +78,23 @@
 
   function renderMessages() {
     var box = els.messages;
-    if (!state.messages.length) {
+    var list = state.messages || [];
+    if (!list.length) {
       box.innerHTML = '<div class="empty"><strong>Aucun message</strong>Les messages arriveront ici automatiquement.</div>';
       els.count.textContent = '0';
       return;
     }
-    var unread = 0;
-    var html = '';
-    state.messages.forEach(function (m) {
-      if (!m.seen) unread++;
-      var from = (m.from && (m.from.name || m.from.address)) || 'Expéditeur inconnu';
-      var date = new Date(m.createdAt);
+    var unread = 0, html = '';
+    list.forEach(function (m) {
+      var seen = String(m.mail_read) === '1' || m.mail_read === 1 || m.mail_read === true;
+      if (!seen) unread++;
+      var date = new Date(Number(m.mail_timestamp) * 1000);
       var hh = ('0' + date.getHours()).slice(-2) + ':' + ('0' + date.getMinutes()).slice(-2);
-      html += '<div class="msg ' + (m.seen ? '' : 'unread') + '" data-id="' + m.id + '">' +
+      html += '<div class="msg ' + (seen ? '' : 'unread') + '" data-id="' + esc(m.mail_id) + '">' +
         '<div class="msg-body">' +
-        '<div class="msg-from"><span>' + esc(from) + '</span><span>' + hh + '</span></div>' +
-        '<div class="msg-subject">' + esc(m.subject || '(sans objet)') + '</div>' +
-        '<div class="msg-intro">' + esc(m.intro || '') + '</div>' +
+        '<div class="msg-from"><span>' + esc(m.mail_from) + '</span><span>' + hh + '</span></div>' +
+        '<div class="msg-subject">' + esc(m.mail_subject || '(sans objet)') + '</div>' +
+        '<div class="msg-intro">' + esc(m.mail_excerpt || '') + '</div>' +
         '</div></div>';
     });
     box.innerHTML = html;
@@ -122,67 +103,63 @@
       el.addEventListener('click', function () { openMessage(el.getAttribute('data-id')); });
     });
   }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
 
   function refreshMessages(silent) {
     var acc = current();
     if (!acc) return;
-    ensureToken().then(function (a) {
-      return request('/messages?page=1', {}, a.token);
-    }).then(function (d) {
-      state.messages = (d && d['hydra:member']) || [];
-      renderMessages();
-      warn('');
-    }).catch(function (err) {
-      if (err.status === 401) {
-        var a = current(); if (a) a.token = null;
-        return refreshMessages(silent);
-      }
-      if (err.status === 429) { warn('Trop de requêtes vers le service de messagerie. Patientez une minute.'); return; }
-      if (!silent) toast(err.message || 'Erreur de chargement');
-      if (String(err.message).indexOf('Failed to fetch') >= 0 || err.name === 'TypeError') {
-        warn("Le service de messagerie n'est pas joignable depuis ce domaine (restriction du fournisseur).");
-      }
-    });
+    call({ f: 'get_email_list', offset: 0, sid_token: acc.sid, lang: 'fr', site: 'instantmail' })
+      .then(function (d) {
+        state.messages = (d && d.list) || [];
+        renderMessages();
+        warn('');
+        var frozen = document.querySelector('.addr-frozen');
+        if (frozen) frozen.style.display = 'none';
+      })
+      .catch(function (err) {
+        if (!silent) toast(err.message || 'Chargement impossible');
+        warn("La boîte ne répond pas. Clique sur « Nouvelle adresse » pour en recréer une.");
+      });
   }
 
   function openMessage(id) {
     var acc = current(); if (!acc) return;
     state.openId = id;
-    ensureToken().then(function (a) { return request('/messages/' + id, {}, a.token); }).then(function (m) {
-      els.mSubject.textContent = m.subject || '(sans objet)';
-      var from = (m.from && (m.from.name ? m.from.name + ' <' + m.from.address + '>' : m.from.address)) || '';
-      els.mFrom.textContent = from;
-      var body = (m.html && m.html.length) ? m.html.join('\n') : '<pre style="white-space:pre-wrap;font-family:inherit;padding:16px">' + esc(m.text || '') + '</pre>';
-      els.mFrame.srcdoc = '<!doctype html><meta charset="utf-8"><style>body{font-family:system-ui,Arial,sans-serif;padding:16px;color:#14202B;font-size:15px;line-height:1.5}img{max-width:100%}</style>' + body;
-      els.modal.classList.remove('hidden');
-      if (!m.seen) request('/messages/' + id, { method: 'PATCH', body: JSON.stringify({ seen: true }) }, acc.token).then(function () { m.seen = true; renderMessages(); }).catch(function () {});
-    }).catch(function (err) { toast(err.message || 'Message indisponible'); });
+    call({ f: 'fetch_email', email_id: id, sid_token: acc.sid, lang: 'fr', site: 'instantmail' })
+      .then(function (m) {
+        state.openMail = m;
+        els.mSubject.textContent = m.mail_subject || '(sans objet)';
+        els.mFrom.textContent = m.mail_from || '';
+        var body = m.mail_body || '';
+        els.mFrame.srcdoc = '<!doctype html><meta charset="utf-8"><style>body{font-family:system-ui,Arial,sans-serif;padding:16px;color:#14202B;font-size:15px;line-height:1.5}img{max-width:100%}a{color:#00A86B}</style>' + body;
+        els.modal.classList.remove('hidden');
+      })
+      .catch(function (err) { toast(err.message || 'Message indisponible'); });
   }
 
   function deleteOpen() {
     var acc = current(); if (!acc || !state.openId) return;
-    request('/messages/' + state.openId, { method: 'DELETE' }, acc.token).then(function () {
-      els.modal.classList.add('hidden');
-      state.messages = state.messages.filter(function (m) { return m.id !== state.openId; });
-      state.openId = null;
-      renderMessages();
-      toast('Message supprimé');
-    }).catch(function (err) { toast(err.message || 'Suppression impossible'); });
+    call({ f: 'del_email', 'email_ids[]': state.openId, sid_token: acc.sid, lang: 'fr', site: 'instantmail' })
+      .then(function () {
+        els.modal.classList.add('hidden');
+        state.messages = state.messages.filter(function (m) { return String(m.mail_id) !== String(state.openId); });
+        state.openId = null;
+        renderMessages();
+        toast('Message supprimé');
+      })
+      .catch(function (err) { toast(err.message || 'Suppression impossible'); });
   }
 
   function newAddress() {
     els.newBtn.disabled = true;
     els.address.textContent = 'Création…';
-    createAccount().then(function (acc) {
+    createAddress().then(function (acc) {
       state.accounts.unshift(acc);
       state.currentId = acc.id;
       save(); setAddressView(); state.messages = []; renderMessages();
       toast('Nouvelle adresse créée');
       refreshMessages(true);
     }).catch(function (err) {
-      if (err.status === 429) toast('Trop de créations en peu de temps, réessayez dans une minute');
-      else toast(err.message || 'Création impossible');
+      toast(err.message || 'Création impossible');
       setAddressView();
     }).then(function () { els.newBtn.disabled = false; });
   }
@@ -192,7 +169,7 @@
     state.accounts.forEach(function (a) {
       html += '<div class="acc ' + (a.id === state.currentId ? 'active' : '') + '" data-id="' + a.id + '">' +
         '<div class="dot"></div><div class="who"><b>' + esc(a.address) + '</b>' +
-        '<span>' + new Date(a.createdAt).toLocaleDateString('fr-FR') + '</span></div></div>';
+        '<span>' + new Date(a.createdAt).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + '</span></div></div>';
     });
     if (!state.accounts.length) html = '<div class="empty">Aucune adresse enregistrée.</div>';
     els.accList.innerHTML = html;
@@ -230,7 +207,7 @@
     els.messages = $('messages'); els.count = $('count'); els.modal = $('modal');
     els.mFrame = $('mFrame'); els.mSubject = $('mSubject'); els.mFrom = $('mFrom');
     els.overlay = $('overlay'); els.accList = $('accList'); els.newBtn = $('newBtn');
-    els.themeBtn = $('themeBtn'); els.warn = $('warn');
+    els.themeBtn = $('themeBtn');
 
     var theme = localStorage.getItem('instantmail.theme') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     applyTheme(theme);
