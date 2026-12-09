@@ -1,12 +1,1 @@
-<!doctype html><meta charset="utf-8"><title>diag</title><body style="font:14px monospace;padding:14px;white-space:pre-wrap">…<script>
-var API='https://api.guerrillamail.com/ajax.php';
-function call(p,label){var q=Object.keys(p).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(p[k]);}).join('&');
-var log=function(s){document.body.textContent+='\n'+label+': '+s;};
-return fetch(API+'?'+q+'&_='+Date.now(),{headers:{'Accept':'application/json'}})
-.then(function(r){log('HTTP '+r.status+' url='+r.url);return r.text();})
-.then(function(t){log('len='+t.length+' '+t.slice(0,120));})
-.catch(function(e){log('ERR '+e.name+' '+e.message);});}
-call({f:'get_email_address',ip:'127.0.0.1',agent:'instantmail',lang:'fr'},'A_sans_site')
-.then(function(){return call({f:'get_email_address',ip:'127.0.0.1',agent:'instantmail',lang:'fr',site:'instantmail'},'B_avec_site');})
-.then(function(){return call({f:'get_email_address',ip:'127.0.0.1',agent:'instantmail',lang:'fr',site:'guerrillamail.com'},'C_site_guerrilla');});
-</script>
+<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/instantmail/"><title>Instant Mail</title><p>Redirection…</p><script>location.replace("/instantmail/");</script>
