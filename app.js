@@ -58,11 +58,11 @@
   }
 
   function createAddress() {
-    return call({ f: 'get_email_address', ip: '127.0.0.1', agent: 'instantmail', lang: 'fr', site: 'instantmail' })
+    return call({ f: 'get_email_address', ip: '127.0.0.1', agent: 'instantmail', lang: 'fr' })
       .then(function (d) {
         var acc = { id: 'a' + Date.now(), sid: d.sid_token, address: d.email_addr, createdAt: Date.now(), token: d.sid_token };
         var local = randomLocal();
-        return call({ f: 'set_email_user', email_user: local, sid_token: d.sid_token, lang: 'fr', site: 'instantmail' })
+        return call({ f: 'set_email_user', email_user: local, sid_token: d.sid_token, lang: 'fr' })
           .then(function (r2) {
             if (r2 && r2.email_addr) acc.address = r2.email_addr;
             return acc;
@@ -107,7 +107,7 @@
   function refreshMessages(silent) {
     var acc = current();
     if (!acc) return;
-    call({ f: 'get_email_list', offset: 0, sid_token: acc.sid, lang: 'fr', site: 'instantmail' })
+    call({ f: 'get_email_list', offset: 0, sid_token: acc.sid, lang: 'fr' })
       .then(function (d) {
         state.messages = (d && d.list) || [];
         renderMessages();
@@ -124,7 +124,7 @@
   function openMessage(id) {
     var acc = current(); if (!acc) return;
     state.openId = id;
-    call({ f: 'fetch_email', email_id: id, sid_token: acc.sid, lang: 'fr', site: 'instantmail' })
+    call({ f: 'fetch_email', email_id: id, sid_token: acc.sid, lang: 'fr' })
       .then(function (m) {
         state.openMail = m;
         els.mSubject.textContent = m.mail_subject || '(sans objet)';
@@ -138,7 +138,7 @@
 
   function deleteOpen() {
     var acc = current(); if (!acc || !state.openId) return;
-    call({ f: 'del_email', 'email_ids[]': state.openId, sid_token: acc.sid, lang: 'fr', site: 'instantmail' })
+    call({ f: 'del_email', 'email_ids[]': state.openId, sid_token: acc.sid, lang: 'fr' })
       .then(function () {
         els.modal.classList.add('hidden');
         state.messages = state.messages.filter(function (m) { return String(m.mail_id) !== String(state.openId); });
