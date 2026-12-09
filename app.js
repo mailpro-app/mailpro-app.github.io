@@ -119,8 +119,12 @@
   }
   function extractCode(t) {
     var s = String(t || '');
-    var m = s.match(/(?:code|otp|pin|mot de passe|\u00e9tape|verification|v\u00e9rification)[^0-9A-Za-z]{0,25}([0-9]{4,8}|[A-Z0-9]{5,8})/i);
+    var g = s.match(/(?:code|otp|pin)[^0-9]{0,20}((?:[0-9]{2,4}[ \-]){1,3}[0-9]{2,4})/i);
+    if (g) { var dg = g[1].replace(/[^0-9]/g, ''); if (dg.length >= 4 && dg.length <= 8) return dg; }
+    var m = s.match(/(?:code|otp|pin|mot de passe|v\u00e9rification)[^0-9A-Za-z]{0,20}([0-9]{4,8})(?![0-9])/i);
     if (m) return m[1];
+    m = s.match(/(?:code|otp|pin)[^0-9A-Za-z]{0,20}([A-Z0-9]{5,8})(?![A-Z0-9])/i);
+    if (m && /[0-9]/.test(m[1]) && /[A-Z]/.test(m[1])) return m[1];
     m = s.match(/(?:^|[^0-9])([0-9]{4,8})(?:[^0-9]|$)/);
     if (m) return m[1];
     m = s.match(/(?:^|[^A-Z0-9])([A-Z0-9]{5,8})(?:[^A-Z0-9]|$)/);
